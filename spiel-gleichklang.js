@@ -145,6 +145,8 @@ function act(r, id, m, ctx) {
     s.ready[id] = true;
     if (r.players.every(p => s.ready[p.id])) deal(r, ctx);
   } else if (m.a === 'play') {
+    // Schutz vor Doppelklick: der Browser sagt, welche Karte er legen will
+    if (m.v != null) { const h = s.hands[id] || []; ctx.must(h.length && nextOf(s, h) === +m.v, 'Die Karte liegt schon – kurz warten.'); }
     play(r, id, ctx);
   } else if (m.a === 'star') {
     ctx.must(s.phase === 'play', 'Einen Stern kannst du nur während des Levels einsetzen.');

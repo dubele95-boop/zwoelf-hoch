@@ -115,6 +115,16 @@ button.spc:disabled{opacity:.55;cursor:default}
 .gk-p.near{border-color:#7fd6ff;box-shadow:0 0 0 3px rgba(127,214,255,.35),0 0 24px rgba(127,214,255,.35)}
 .gk-p .nearlbl{font-size:11px;font-weight:800;color:#7fd6ff;text-transform:uppercase;letter-spacing:.06em}
 .gk-p .spn{font-size:11px;color:#ffd166;font-weight:700}
+.echobox{position:absolute;inset:8px;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;border-radius:14px;background:rgba(10,40,60,.86);border:3px solid #7fd6ff;box-shadow:0 0 40px rgba(127,214,255,.45);animation:echopulse 1.2s ease-in-out infinite;pointer-events:none;padding:12px}
+.echobox i{font:900 18px/1 var(--f-display);letter-spacing:.3em;color:#7fd6ff;font-style:normal}
+.echobox b{font:900 clamp(26px,4vw,40px)/1.05 var(--f-display);text-transform:uppercase;color:#fff}
+.echobox span{color:#cfeeff;font-size:14px}
+.echobox small{color:#9fd8ff;font-weight:700;font-size:13px}
+.echobox.me{background:rgba(10,60,40,.9);border-color:#7dffb0;box-shadow:0 0 50px rgba(125,255,176,.55)}.echobox.me b{color:#7dffb0}
+@keyframes echopulse{50%{box-shadow:0 0 70px rgba(127,214,255,.75)}}
+.pendbox{position:absolute;right:12px;bottom:12px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.85;font-size:12px;color:var(--muted)}
+.pendbox .gk-card{--w:54px;animation:pendfly .6s ease-in-out infinite alternate}
+@keyframes pendfly{to{transform:translateY(-6px)}}
 .pausebox{position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,16,40,.82);border-radius:14px;text-align:center;z-index:2}
 .pausebox b{display:block;font:900 64px/1 var(--f-display);color:#c9b8ff}
 .pausebox span{color:var(--muted);font-weight:700}
@@ -237,7 +247,16 @@ const api = Spieleabend.start({
   onState,
   actions: {
     ready: () => api.act('ready'),
-    play: () => api.act('play'),
+    play: () => {
+      // sofort zeigen, dass die Karte gelegt wird – und keinen zweiten Klick durchlassen
+      const g = api.room && api.room.g; if (!g) return;
+      if (local.pending && Date.now() - local.pending.at < 2500) return;
+      const h = g.hand || []; if (!h.length) return;
+      const v = g.dir === -1 ? h[h.length - 1] : h[0];
+      local.pending = { v, at: Date.now() }; api.Snd.play('play', .7);
+      api.act('play', { v }); api.render();
+      setTimeout(() => { if (local.pending && local.pending.v === v) { local.pending = null; api.render(); } }, 2600);
+    },
     star: () => api.act('star'),
     yes: () => api.act('vote', { yes: true }),
     no: () => api.act('vote', { yes: false }),
@@ -265,7 +284,7 @@ function renderGame(r, el) {
   const me = r.me, mine = r.players.some(p => p.id === me);
   const hearts = Array.from({ length: Math.max(g.lives, 0) }, () => '<span class="heart">' + HEART + '</span>').join('') || '<span class="muted">keine</span>';
   const canStar = mine && r.status === 'playing' && g.phase === 'play' && g.stars > 0 && !g.vote && Object.values(g.counts).some(n => n > 0);
-  local.off = (g.now || Date.now()) - Date.now();
+  if (local.offNow !== g.now) { local.offNow = g.now; local.off = (g.now || Date.now()) - Date.now(); }   // nur bei neuem Stand messen
   const paused = g.pausedUntil > Date.now() + local.off;
   const echoOn = g.echo && g.echo.until > Date.now() + local.off ? g.echo : null;
   const shields = g.shields ? '<div class="grp" title="Schutzschild: fängt den nächsten Fehler ab"><span class="lbl">Schild</span>' + Array.from({ length: g.shields }, () => '<span class="shield">' + SHIELD + '</span>').join('') + '</div>' : '';
@@ -281,7 +300,7 @@ function renderGame(r, el) {
     const n = g.counts[p.id] || 0;
     const near = echoOn && echoOn.pids.includes(p.id) && g.phase === 'play';
     return '<div class="gk-p' + (p.id === me ? ' me' : '') + (near ? ' near' : '') + '" data-pid="' + esc(p.id) + '"><div class="nm">' + esc(p.name) + (p.id === me ? ' <span class="muted">(du)</span>' : '') + (p.bot ? '<span class="pill bot">Bot</span>' : '') + (p.online ? '' : '<span class="pill">offline</span>') + '</div>' +
-      (near ? '<span class="nearlbl">nah dran</span>' : '') + (p.id === me && myCards0.length ? '<span class="spn">' + myCards0.length + ' Sonderkarte' + (myCards0.length > 1 ? 'n' : '') + '</span>' : '') +
+      (near ? '<span class="nearlbl">nah dran</span>' : '') + 
       (g.phase === 'ready' ? '<div class="backs">' + (g.ready[p.id] ? '<span class="pill live">bereit</span>' : '<span class="pill">wartet</span>') + '</div>'
         : '<div class="backs" title="' + n + ' Karten">' + (n ? Array.from({ length: n }, () => '<div class="gk-back"></div>').join('') : '<span class="muted" style="font-size:13px">fertig</span>') + '</div>') + '</div>';
   }).join('') + '</div>';
@@ -301,13 +320,20 @@ function renderGame(r, el) {
   }
   const last = g.pile[g.pile.length - 1];
   const pauseLeft = Math.ceil((g.pausedUntil - Date.now() - local.off) / 1000);
-  const pile = '<div class="panel gk-pile">' + (paused ? '<div class="pausebox"><div><b data-pause>' + pauseLeft + '</b><span>Pause – niemand legt</span></div></div>' : '') + '<div class="label">Stapel in der Mitte' + (g.dir === -1 ? ' · rückwärts' : '') + '</div>' +
+  if (local.pending && !(g.hand || []).includes(local.pending.v)) local.pending = null;   // Server hat sie gelegt
+  const pend = local.pending ? local.pending.v : null;
+  const echoTxt = echoOn ? (echoOn.pids.includes(me) ? '<b>Du bist nah dran!</b><span>Deine nächste Karte ist höchstens 10 über der obersten Karte.</span>' : echoOn.pids.length ? '<b>Nah dran: ' + echoOn.pids.map(id => esc(api.pname(id))).join(', ') + '</b><span>' + (echoOn.pids.length > 1 ? 'Sie haben' : 'Hat') + ' eine Karte höchstens 10 über der obersten.</span>' : '<b>Niemand ist nah dran</b><span>Keiner hat eine Karte in den nächsten 10 Zahlen.</span>') : '';
+  const topV = g.pile.length ? g.pile[g.pile.length - 1].v : (g.dir === -1 ? 101 : 0);
+  const rangeTxt = g.dir === -1 ? (topV - 10 > 0 ? 'Bereich: ' + Math.max(1, topV - 10) + ' bis ' + (topV - 1) : '') : 'Bereich: ' + (topV + 1) + ' bis ' + Math.min(100, topV + 10);
+  const echoBox = echoOn ? '<div class="echobox' + (echoOn.pids.includes(me) ? ' me' : '') + '"><i>ECHO</i>' + echoTxt + '<small>' + (g.pile.length ? 'Oben liegt die ' + topV + ' · ' : '') + rangeTxt + '</small></div>' : '';
+  const pendBox = pend != null ? '<div class="pendbox">' + card(pend) + '<span>wird gelegt …</span></div>' : '';
+  const pile = '<div class="panel gk-pile">' + echoBox + pendBox + (paused ? '<div class="pausebox"><div><b data-pause>' + pauseLeft + '</b><span>Pause – niemand legt</span></div></div>' : '') + '<div class="label">Stapel in der Mitte' + (g.dir === -1 ? ' · rückwärts' : '') + '</div>' +
     (last ? '<div class="stack" id="stack">' + g.pile.slice(-3).map((x, i, a) => '<div style="position:absolute;inset:0;transform:rotate(' + ((i - a.length + 1) * 4) + 'deg)">' + card(x.v, i === a.length - 1 ? ' toppile' : '') + '</div>').join('') + '</div>' : '<div class="empty" id="stack">Noch keine Karte.<br>Wer hat ' + (g.dir === -1 ? 'die größte' : 'die kleinste') + '?</div>') +
     '<div class="who">' + (last ? 'zuletzt: <b>' + esc(api.pname(last.pid)) + '</b> · ' + g.pileCount + ' gelegt' : '') + '</div></div>';
   const out = '<div class="panel gk-out"><div class="label">Abgeworfen</div>' + (g.out.length ? '<div class="list">' + g.out.map(x => '<div class="x">' + card(x.v) + '<span>' + esc(api.pname(x.pid)) + '</span></div>').join('') + '</div>' : '<p class="muted">Noch nichts. Fehler und Sterne decken hier Karten auf.</p>') + '</div>';
   const vote = g.vote ? '<div class="panel gk-vote"><div><b>' + esc(api.pname(g.vote.by)) + '</b> schlägt einen Stern vor: Jeder wirft seine kleinste Karte offen ab.<br><span class="muted">Einverstanden: ' + r.players.filter(p => g.vote.yes[p.id]).map(p => esc(p.name)).join(', ') + '</span></div>' +
     (mine && !g.vote.yes[me] ? '<div class="row"><button class="btn primary" data-act="yes">Ja, Stern einsetzen</button><button class="btn" data-act="no">Nein</button></div>' : '<span class="pill wait">Warte auf die anderen …</span>') + '</div>' : '';
-  const hand = g.hand || [], ni = g.dir === -1 ? hand.length - 1 : 0, blocked = !!g.vote || paused;
+  const hand = (g.hand || []).filter(v => v !== pend), ni = g.dir === -1 ? hand.length - 1 : 0, blocked = !!g.vote || paused || pend != null;
   const anyCards = Object.values(g.counts).some(n => n > 0);
   const myCards = g.myCards || [];
   const spHand = myCards.map(k => { const off = (k === 'schild' && g.shields >= 2) || blocked || !anyCards || (k === 'spiegel' && g.dir === -1) || (k === 'tausch' && !hand.length);
@@ -351,7 +377,7 @@ function onState(prev, r) {
   if (!g.ev || g.ev.seq === local.lastSeq) return;
   local.lastSeq = g.ev.seq;
   const e = g.ev, S = api.Snd;
-  if (e.kind === 'play') S.play('play', .8 + Math.min(.4, e.v / 250));
+  if (e.kind === 'play' && e.pid !== r.me) S.play('play', .8 + Math.min(.4, e.v / 250));   // eigene Karte klingt schon beim Klick
   if (e.kind === 'mistake' && e.shield) {
     S.play('shield');
     api.toast('Das Schutzschild fängt den Fehler ab! ' + e.lower.map(x => x.v + ' (' + api.pname(x.pid) + ')').join(', ') + ' wurde abgeworfen – kein Leben weg.', 5000);
@@ -382,6 +408,7 @@ function readyText(g) { const t = Math.max(0, Math.ceil((g.readyAt - Date.now() 
 setInterval(() => {
   const r = api.room; if (!r || !r.g || r.status !== 'playing') return;
   const g = r.g, now = Date.now() + (local.off || 0);
+  { const eb = document.querySelector('.echobox'); if (eb && !(g.echo && g.echo.until > now)) api.render(); }
   { const rd = document.querySelector('[data-gkready]'); if (rd && g.readyAt) rd.textContent = readyText(g); }
   const tm = document.querySelector('[data-gktimer]');
   if (tm && g.deadline && g.phase === 'play') {

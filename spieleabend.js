@@ -217,7 +217,7 @@ module.exports = function spieleabend({ store, WebSocketServer }) {
     start(ws, m, r) {
       must(r.host === ws.pid, 'Nur der Gastgeber kann starten.');
       must(r.status !== 'playing', 'Das Spiel läuft schon.');
-      if (r.status === 'over') { H.again(ws, m, r); return; }
+      if (r.status === 'over' && !m.force) { H.again(ws, m, r); return; }   // force: Gastgeber startet sofort für alle
       doStart(r); broadcast(r);
     },
     // nach Spielende: jeder drückt „Nochmal“ – los geht es, wenn alle bereit sind (spätestens nach 60 Sek.)

@@ -1243,7 +1243,7 @@ function againText(at){ if(!at) return 'Es geht los, sobald alle bereit sind. Bo
 function againHTML(g){
   if(!g || g.status !== 'finished') return '';
   const a = g.again || {votes:{}}, humans = g.players.filter(p => !p.bot), mine = humans.some(p => p.id === S.me), voted = !!a.votes[S.me];
-  if(a.now) S.againOff = a.now - Date.now();
+  if(a.now && S.againNow !== a.now){ S.againNow = a.now; S.againOff = a.now - Date.now(); }
   return '<div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;margin-top:6px">' +
     '<div class="row" style="justify-content:center;flex-wrap:wrap;gap:8px">' + (mine ? (voted ? '<button type="button" class="btn" data-act="rematch">Doch noch nicht</button>' : '<button type="button" class="btn primary" data-act="rematch">Nächste Runde</button>') : '') +
     (g.host === S.me ? '<button type="button" class="btn" data-act="lobbyNow">Zur Lobby</button>' : '') + '</div>' +

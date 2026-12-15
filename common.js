@@ -232,10 +232,10 @@
     function againInner(r) {
       if (!r || r.status !== 'over') return '';
       const a = r.again || { votes: {} }, humans = r.players.filter(p => !p.bot), mine = humans.some(p => p.id === S.me), voted = !!a.votes[S.me];
-      if (a.now) S.againOff = a.now - Date.now();
+      if (a.now && S.againNow !== a.now) { S.againNow = a.now; S.againOff = a.now - Date.now(); }
       const label = cfg.againLabel ? cfg.againLabel(r) : 'Nochmal spielen';
       const chips = humans.map(p => '<span class="pill' + (a.votes[p.id] ? ' live' : '') + '">' + esc(p.name) + (a.votes[p.id] ? ' ✓ bereit' : (p.online ? ' schaut …' : ' offline')) + '</span>').join('');
-      const lob = isHost() ? '<button class="btn big" data-c="toLobbyNow">Zur Lobby</button>' : '';
+      const lob = isHost() ? '<button class="btn big" data-c="forceStart" title="Startet sofort für alle, ohne auf die anderen zu warten">Jetzt für alle starten</button><button class="btn big" data-c="toLobbyNow">Zur Lobby</button>' : '';
       return '<div class="row" style="justify-content:center;flex-wrap:wrap;gap:8px">' + (mine ? (voted ? '<button class="btn big" data-c="again">Doch noch nicht</button>' : '<button class="btn primary big" data-c="again">' + label + '</button>') : '') + lob + '</div>' +
         '<div class="row" style="justify-content:center;flex-wrap:wrap;gap:6px">' + chips + '</div>' +
         '<small class="muted" data-againat="' + (a.at || '') + '">' + againText(a.at) + '</small>';
@@ -254,6 +254,7 @@
       stats() { openStats(); },
       againStats() { C.again(); },
       toLobbyNow() { closeModals(); send({ t: 'toLobby', calm: true }); },
+      forceStart() { closeModals(); send({ t: 'start', force: true }); },
       closeModal() { closeModals(); },
       create() { const n = (q('#nameInput').value || '').trim(); if (!n) { toast('Bitte gib zuerst deinen Namen ein.'); q('#nameInput').focus(); return; } S.name = n; LS.set('zh.name', n); send({ t: 'create', name: n }); },
       join() {

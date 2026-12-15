@@ -156,7 +156,7 @@ function rowsHTML(g, r) {
 }
 function renderGame(r, el) {
   const g = r.g; if (!g) { el.innerHTML = ''; return; }
-  L.off = (g.now || Date.now()) - Date.now();
+  if (L.offNow !== g.now) { L.offNow = g.now; L.off = (g.now || Date.now()) - Date.now(); }   // nur bei neuem Stand messen
   const me = r.me, mine = r.players.some(p => p.id === me);
   const timer = g.deadline && r.status === 'playing' && (g.phase === 'select' || g.phase === 'choose') ? '<div class="timer" data-timer>' + fmtT(g.deadline - Date.now() - L.off) + '</div>' : '';
   const top = '<div class="panel rv-top"><div class="t"><b>Runde ' + g.round + '</b><span>Zug ' + Math.min(g.turn, g.turns) + ' von ' + g.turns + ' · Spielende bei ' + g.target + ' Strafpunkten</span></div>' + timer + '</div>';
@@ -173,7 +173,7 @@ function renderGame(r, el) {
     return '<div class="pl' + (p.id === me ? ' me' : '') + (nowX && nowX.pid === p.id ? ' now' : '') + '"><div class="info"><div class="nm"><span class="pdot" style="--oc:' + pcol(r, p.id) + '"></span>' + esc(p.name) + (p.id === me ? ' <span class="muted">(du)</span>' : '') + (p.bot ? ' <span class="pill bot">Bot</span>' : '') + (p.online ? '' : ' <span class="pill">offline</span>') + '</div>' +
       '<div class="sc">' + (g.scores[p.id] || 0) + (g.roundPts[p.id] ? '<small>+' + g.roundPts[p.id] + '</small>' : '') + '</div>' + st +
       (((g.armed || {})[p.id] || []).length ? '<span class="st" style="color:#9be38a">' + g.armed[p.id].map(k => k === 'schild' ? '🛡 Schild aktiv' : '½ Halbe Strafe aktiv').join(' · ') + '</span>' : '') +
-      (p.id === me && (g.held || []).length ? '<span class="st" style="color:#ffd166">' + g.held.length + ' Sonderkarte' + (g.held.length > 1 ? 'n' : '') + '</span>' : '') + '</div>' + (r.status === 'over' ? '' : slot(p)) + '</div>';
+      '' + '</div>' + (r.status === 'over' ? '' : slot(p)) + '</div>';
   }).join('') + '</div></div>';
   if (r.status === 'over') { el.innerHTML = '<div class="rv-grid">' + players + '<div style="display:flex;flex-direction:column;gap:16px;min-width:0">' + top + overHTML(r, g) + '</div></div>'; return; }
   let banner = '';
